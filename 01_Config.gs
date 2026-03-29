@@ -35,7 +35,8 @@ const MOTOR_CONFIG = {
 };
 
 const MOTOR_HOJAS = {
-  PLANTILLAS: "PLANTILLAS"
+  PLANTILLAS: "PLANTILLAS",
+  BASES_CONTENIDO: "BASES_CONTENIDO"
 };
 
 // ─── ACCESO A BASE DE DATOS ─────────────────────────────────────

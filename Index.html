@@ -24,10 +24,13 @@
         </div>
       </div>
       <nav style="display:flex; gap:8px;">
-        <button class="btn btn-secondary btn-sm" onclick="navegarVista('catalogo')" id="navCatalogo">
+        <button class="btn btn-primary btn-sm" onclick="navegarVista('catalogo')" id="navCatalogo">
           📋 Catálogo
         </button>
-        <button class="btn btn-primary btn-sm" onclick="navegarVista('registrar')" id="navRegistrar">
+        <button class="btn btn-secondary btn-sm" onclick="navegarVista('bases'); cargarBases();" id="navBases">
+          📚 Bases
+        </button>
+        <button class="btn btn-secondary btn-sm" onclick="navegarVista('registrar')" id="navRegistrar">
           ＋ Nueva Plantilla
         </button>
       </nav>
@@ -48,6 +51,16 @@
       <?!= include('View_Generar'); ?>
     </div>
 
+    <!-- ══ VISTA: BASES DE CONTENIDO ══ -->
+    <div id="vista-bases" class="vista">
+      <?!= include('View_Bases'); ?>
+    </div>
+
+    <!-- ══ VISTA: CAMPOS DE PLANTILLA ══ -->
+    <div id="vista-campos" class="vista">
+      <?!= include('View_Campos'); ?>
+    </div>
+
   </div>
 
   <!-- JS Global -->
@@ -62,6 +75,8 @@
     }
 
     // ── Navegación ──
+    var _navButtons = ['navCatalogo', 'navBases', 'navRegistrar'];
+
     function navegarVista(nombre) {
       document.querySelectorAll('.vista').forEach(function(el) {
         el.classList.remove('activa');
@@ -70,11 +85,23 @@
       if (destino) destino.classList.add('activa');
       _vistaActual = nombre;
 
-      // Estilos de nav
-      document.getElementById('navCatalogo').classList.toggle('btn-primary', nombre === 'catalogo');
-      document.getElementById('navCatalogo').classList.toggle('btn-secondary', nombre !== 'catalogo');
-      document.getElementById('navRegistrar').classList.toggle('btn-primary', nombre === 'registrar');
-      document.getElementById('navRegistrar').classList.toggle('btn-secondary', nombre !== 'registrar');
+      // Mapeo de vista a botón de nav activo
+      var vistaToNav = {
+        'catalogo': 'navCatalogo',
+        'bases': 'navBases',
+        'registrar': 'navRegistrar',
+        'generar': 'navCatalogo',
+        'campos': 'navCatalogo'
+      };
+      var activeNav = vistaToNav[nombre] || '';
+
+      _navButtons.forEach(function(btnId) {
+        var btn = document.getElementById(btnId);
+        if (btn) {
+          btn.classList.toggle('btn-primary', btnId === activeNav);
+          btn.classList.toggle('btn-secondary', btnId !== activeNav);
+        }
+      });
     }
 
     // ── Toast ──

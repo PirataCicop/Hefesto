@@ -1,4 +1,4 @@
-<!-- View_Registrar.html — Formulario para registrar una nueva plantilla -->
+<!-- View_Registrar.html — Registro de plantillas (dos modos) -->
 
 <div class="card">
   <div class="card-header">
@@ -6,50 +6,120 @@
   </div>
   <div class="card-body">
 
-    <form id="formRegistrar" onsubmit="submitRegistrar(event)">
+    <!-- ── Selector de modo ── -->
+    <div class="modo-selector">
+      <button class="modo-tab active" id="modoTabDoc" onclick="cambiarModoRegistro('doc')">
+        📄 Desde Google Doc existente
+      </button>
+      <button class="modo-tab" id="modoTabCrear" onclick="cambiarModoRegistro('crear')">
+        ✨ Crear plantilla desde cero
+      </button>
+    </div>
 
-      <div class="form-group">
-        <label class="form-label">Nombre de la plantilla <span class="req">*</span></label>
-        <input type="text" id="reg_nombre" class="form-input" required
-               placeholder="Ej: Decreto de Inicio — Sumario Administrativo">
-      </div>
+    <!-- ═══════════════════════════════════════════ -->
+    <!-- MODO 1: Desde Google Doc existente          -->
+    <!-- ═══════════════════════════════════════════ -->
+    <div id="modoDoc" class="modo-panel active">
+      <form id="formRegistrarDoc" onsubmit="submitRegistrarDoc(event)">
 
-      <div class="form-group">
-        <label class="form-label">Descripción</label>
-        <input type="text" id="reg_descripcion" class="form-input"
-               placeholder="Breve descripción del propósito del documento">
-      </div>
-
-      <div class="form-group">
-        <label class="form-label">URL del Google Doc plantilla <span class="req">*</span></label>
-        <input type="url" id="reg_urlDoc" class="form-input" required
-               placeholder="https://docs.google.com/document/d/...">
-        <div class="form-hint">
-          El documento debe contener tags con formato <code>&lt;&lt;NOMBRE_TAG&gt;&gt;</code>.
-          El sistema detectará los tags automáticamente.
+        <div class="form-group">
+          <label class="form-label">Nombre de la plantilla <span class="req">*</span></label>
+          <input type="text" id="reg_nombre" class="form-input" required
+                 placeholder="Ej: Decreto de Inicio — Sumario Administrativo">
         </div>
-      </div>
 
-      <div class="form-group">
-        <label class="form-label">Carpeta destino por defecto</label>
-        <input type="text" id="reg_carpeta" class="form-input"
-               placeholder="URL o ID de carpeta en Google Drive (opcional)">
-        <div class="form-hint">
-          Si no se especifica, los documentos se guardarán en la raíz de Drive
-          (a menos que el usuario elija otra carpeta al generar).
+        <div class="form-group">
+          <label class="form-label">Descripción</label>
+          <input type="text" id="reg_descripcion" class="form-input"
+                 placeholder="Breve descripción del propósito del documento">
         </div>
-      </div>
 
-      <div style="display:flex; gap:8px; margin-top:20px;">
-        <button type="submit" class="btn btn-primary" id="btnRegistrar">
-          Registrar y Escanear Tags
-        </button>
-        <button type="button" class="btn btn-secondary" onclick="navegarVista('catalogo')">
-          Cancelar
-        </button>
-      </div>
+        <div class="form-group">
+          <label class="form-label">URL del Google Doc plantilla <span class="req">*</span></label>
+          <input type="url" id="reg_urlDoc" class="form-input" required
+                 placeholder="https://docs.google.com/document/d/...">
+          <div class="form-hint">
+            El documento debe contener marcadores con formato <code>{{NOMBRE_CAMPO}}</code>.
+            El sistema detectará los campos automáticamente.
+          </div>
+        </div>
 
-    </form>
+        <div class="form-group">
+          <label class="form-label">Carpeta destino por defecto</label>
+          <input type="text" id="reg_carpeta" class="form-input"
+                 placeholder="URL o ID de carpeta en Google Drive (opcional)">
+          <div class="form-hint">
+            Si no se especifica, los documentos generados se guardarán en la raíz de Drive.
+          </div>
+        </div>
+
+        <div style="display:flex; gap:8px; margin-top:20px;">
+          <button type="submit" class="btn btn-primary" id="btnRegistrarDoc">
+            Registrar y Escanear Campos
+          </button>
+          <button type="button" class="btn btn-secondary" onclick="navegarVista('catalogo')">
+            Cancelar
+          </button>
+        </div>
+
+      </form>
+    </div>
+
+    <!-- ═══════════════════════════════════════════ -->
+    <!-- MODO 2: Crear plantilla desde cero          -->
+    <!-- ═══════════════════════════════════════════ -->
+    <div id="modoCrear" class="modo-panel">
+      <form id="formCrearPlantilla" onsubmit="submitCrearDesdeHefesto(event)">
+
+        <div class="form-group">
+          <label class="form-label">Nombre de la plantilla <span class="req">*</span></label>
+          <input type="text" id="crear_nombre" class="form-input" required
+                 placeholder="Ej: Resolución Exenta — Viáticos">
+        </div>
+
+        <div class="form-group">
+          <label class="form-label">Descripción</label>
+          <input type="text" id="crear_descripcion" class="form-input"
+                 placeholder="Breve descripción del propósito del documento">
+        </div>
+
+        <div class="form-group">
+          <label class="form-label">Carpeta destino por defecto</label>
+          <input type="text" id="crear_carpeta" class="form-input"
+                 placeholder="URL o ID de carpeta en Google Drive (opcional)">
+        </div>
+
+        <!-- ── Constructor de campos ── -->
+        <div class="campos-builder">
+          <div class="campos-builder-header">
+            <label class="form-label" style="margin:0;">Campos de la plantilla <span class="req">*</span></label>
+            <button type="button" class="btn btn-ghost btn-sm" onclick="agregarCampoBuilder()">＋ Agregar campo</button>
+          </div>
+          <div class="form-hint" style="margin-bottom:12px;">
+            Defina los campos que tendrá la plantilla. Se crearán marcadores <code>{{CAMPO}}</code> en el Google Doc automáticamente.
+          </div>
+
+          <div id="camposBuilderList">
+            <!-- Los campos se agregan aquí dinámicamente -->
+          </div>
+
+          <div class="campos-builder-empty" id="camposBuilderEmpty">
+            <div style="font-size:20px; margin-bottom:6px;">📝</div>
+            <div>Presione "＋ Agregar campo" para definir los campos de la plantilla</div>
+          </div>
+        </div>
+
+        <div style="display:flex; gap:8px; margin-top:20px;">
+          <button type="submit" class="btn btn-primary" id="btnCrearPlantilla">
+            ✨ Crear Plantilla y Generar Doc
+          </button>
+          <button type="button" class="btn btn-secondary" onclick="navegarVista('catalogo')">
+            Cancelar
+          </button>
+        </div>
+
+      </form>
+    </div>
 
     <!-- Panel de resultado del registro -->
     <div id="reg_resultado" style="display:none; margin-top:20px;"></div>
@@ -59,27 +129,55 @@
 
 <div class="card" style="margin-top:16px;">
   <div class="card-body">
-    <h3 style="font-size:13px; font-weight:700; margin-bottom:12px;">📖 Cómo crear una plantilla</h3>
-    <ol style="font-size:12px; color:var(--text-2); padding-left:20px; line-height:1.8;">
-      <li>Cree un Google Doc con el formato visual que desee (márgenes, fuentes, tablas, encabezados, pie de página).</li>
-      <li>En cada lugar donde deba insertarse un dato variable, escriba un tag con formato <code style="background:var(--accent-soft); padding:1px 4px; border-radius:3px;">&lt;&lt;NOMBRE_DEL_CAMPO&gt;&gt;</code></li>
-      <li>Los tags deben usar MAYÚSCULAS y guiones bajos. Ejemplos:
-        <code>&lt;&lt;NOMBRE_FISCAL&gt;&gt;</code>,
-        <code>&lt;&lt;FECHA_DECRETO&gt;&gt;</code>,
-        <code>&lt;&lt;RUT&gt;&gt;</code>
-      </li>
-      <li>Pegue la URL del Google Doc en el campo de arriba y el sistema detectará todos los tags automáticamente.</li>
-      <li>Cada tag se convertirá en un campo del formulario de generación.</li>
-    </ol>
+    <h3 style="font-size:13px; font-weight:700; margin-bottom:12px;">📖 Cómo funciona cada modo</h3>
+
+    <div id="ayudaDoc" class="ayuda-modo active">
+      <ol style="font-size:12px; color:var(--text-2); padding-left:20px; line-height:1.8;">
+        <li>Cree un Google Doc con el formato visual que desee (márgenes, fuentes, tablas, encabezados, pie de página).</li>
+        <li>En cada lugar donde deba insertarse un dato variable, escriba un marcador con formato <code style="background:var(--accent-soft); padding:1px 4px; border-radius:3px;">{{NOMBRE_DEL_CAMPO}}</code></li>
+        <li>Los marcadores deben usar MAYÚSCULAS y guiones bajos. Ejemplos:
+          <code>{{NOMBRE_FISCAL}}</code>,
+          <code>{{FECHA_DECRETO}}</code>,
+          <code>{{RUT}}</code>
+        </li>
+        <li>Pegue la URL del Google Doc aquí y el sistema detectará todos los campos automáticamente.</li>
+      </ol>
+    </div>
+
+    <div id="ayudaCrear" class="ayuda-modo">
+      <ol style="font-size:12px; color:var(--text-2); padding-left:20px; line-height:1.8;">
+        <li>Escriba el nombre y descripción de la plantilla.</li>
+        <li>Agregue los campos que necesita (nombre del fiscal, fecha, RUT, etc.).</li>
+        <li>Hefesto creará un Google Doc automáticamente con los marcadores <code style="background:var(--accent-soft); padding:1px 4px; border-radius:3px;">{{CAMPO}}</code> insertados.</li>
+        <li>Después, abra el Google Doc generado para darle formato visual (fuentes, tablas, márgenes, posición de los marcadores).</li>
+        <li>Los campos se pueden editar después desde la vista "✏️ Campos".</li>
+      </ol>
+    </div>
   </div>
 </div>
 
 <script>
-  function submitRegistrar(event) {
+  var _campoBuilderCount = 0;
+
+  // ── Selector de modo ──
+
+  function cambiarModoRegistro(modo) {
+    document.getElementById('modoDoc').classList.toggle('active', modo === 'doc');
+    document.getElementById('modoCrear').classList.toggle('active', modo === 'crear');
+    document.getElementById('modoTabDoc').classList.toggle('active', modo === 'doc');
+    document.getElementById('modoTabCrear').classList.toggle('active', modo === 'crear');
+    document.getElementById('ayudaDoc').classList.toggle('active', modo === 'doc');
+    document.getElementById('ayudaCrear').classList.toggle('active', modo === 'crear');
+    document.getElementById('reg_resultado').style.display = 'none';
+  }
+
+  // ── MODO 1: Desde Google Doc ──
+
+  function submitRegistrarDoc(event) {
     event.preventDefault();
-    var btn = document.getElementById('btnRegistrar');
+    var btn = document.getElementById('btnRegistrarDoc');
     btn.disabled = true;
-    btn.textContent = 'Escaneando tags...';
+    btn.textContent = 'Escaneando campos...';
     setLoading(true);
 
     var datos = {
@@ -93,48 +191,224 @@
       .withSuccessHandler(function(res) {
         setLoading(false);
         btn.disabled = false;
-        btn.textContent = 'Registrar y Escanear Tags';
+        btn.textContent = 'Registrar y Escanear Campos';
 
         if (!res.success) {
           toast(res.message, 'error');
           return;
         }
 
-        var data = res.data;
-        var panelRes = document.getElementById('reg_resultado');
-        panelRes.style.display = 'block';
-
-        var tagsHtml = '';
-        if (data.campos && data.campos.length > 0) {
-          tagsHtml = '<div class="tags-grid">';
-          data.campos.forEach(function(c) {
-            tagsHtml += '<span class="tag-chip">' + c.tag + '</span>';
-          });
-          tagsHtml += '</div>';
-        }
-
-        panelRes.innerHTML =
-          '<div class="result-panel">' +
-          '  <div class="result-icon">✅</div>' +
-          '  <div class="result-text">' +
-          '    <strong>Plantilla registrada exitosamente</strong>' +
-          '    <span>Se detectaron ' + data.cantidadTags + ' tags en el documento.</span>' +
-          tagsHtml +
-          '  </div>' +
-          '</div>';
-
-        // Limpiar formulario
-        document.getElementById('formRegistrar').reset();
-
-        // Recargar catálogo
+        _mostrarResultadoRegistro(res.data);
+        document.getElementById('formRegistrarDoc').reset();
         cargarCatalogo();
       })
       .withFailureHandler(function(err) {
         setLoading(false);
         btn.disabled = false;
-        btn.textContent = 'Registrar y Escanear Tags';
+        btn.textContent = 'Registrar y Escanear Campos';
         toast(err.message, 'error');
       })
       .registrarPlantilla(datos);
+  }
+
+  // ── MODO 2: Crear desde cero ──
+
+  function agregarCampoBuilder() {
+    _campoBuilderCount++;
+    var idx = _campoBuilderCount;
+    document.getElementById('camposBuilderEmpty').style.display = 'none';
+
+    var div = document.createElement('div');
+    div.className = 'campo-builder-item';
+    div.id = 'campoBuilder_' + idx;
+    div.setAttribute('data-idx', idx);
+
+    div.innerHTML =
+      '<div class="campo-builder-row">' +
+      '  <div class="campo-builder-field" style="flex:1.2;">' +
+      '    <label class="campo-field-label">Tag (marcador)</label>' +
+      '    <input type="text" class="form-input form-input-sm cb-tag" placeholder="Ej: NOMBRE_FISCAL" required>' +
+      '  </div>' +
+      '  <div class="campo-builder-field" style="flex:1.2;">' +
+      '    <label class="campo-field-label">Nombre legible</label>' +
+      '    <input type="text" class="form-input form-input-sm cb-nombre" placeholder="Ej: Nombre del Fiscal" required>' +
+      '  </div>' +
+      '  <div class="campo-builder-field" style="flex:0.8;">' +
+      '    <label class="campo-field-label">Tipo</label>' +
+      '    <select class="form-select form-input-sm cb-tipo">' +
+      '      <option value="texto">Texto</option>' +
+      '      <option value="textarea">Texto largo</option>' +
+      '      <option value="fecha">Fecha</option>' +
+      '    </select>' +
+      '  </div>' +
+      '  <div class="campo-builder-field" style="flex:0.5;">' +
+      '    <label class="campo-field-label">Req.</label>' +
+      '    <select class="form-select form-input-sm cb-req">' +
+      '      <option value="true">Sí</option>' +
+      '      <option value="false">No</option>' +
+      '    </select>' +
+      '  </div>' +
+      '  <div class="campo-builder-delete">' +
+      '    <button type="button" class="btn btn-ghost btn-sm" onclick="quitarCampoBuilder(' + idx + ')" title="Quitar campo">✕</button>' +
+      '  </div>' +
+      '</div>';
+
+    document.getElementById('camposBuilderList').appendChild(div);
+
+    // Auto-generar nombre legible cuando se escribe el tag
+    var tagInput = div.querySelector('.cb-tag');
+    var nombreInput = div.querySelector('.cb-nombre');
+    tagInput.addEventListener('input', function() {
+      var val = this.value.trim().toUpperCase().replace(/\s+/g, '_');
+      this.value = val;
+      // Auto-generar nombre si está vacío
+      if (!nombreInput.dataset.editado) {
+        nombreInput.value = val
+          .replace(/_/g, ' ')
+          .replace(/\b\w/g, function(c) { return c.toUpperCase(); })
+          .replace(/\b\w+/g, function(w) { return w.charAt(0).toUpperCase() + w.slice(1).toLowerCase(); });
+      }
+    });
+    nombreInput.addEventListener('input', function() {
+      this.dataset.editado = 'true';
+    });
+
+    tagInput.focus();
+  }
+
+  function quitarCampoBuilder(idx) {
+    var el = document.getElementById('campoBuilder_' + idx);
+    if (el) el.remove();
+
+    // Mostrar empty state si no quedan campos
+    if (document.getElementById('camposBuilderList').children.length === 0) {
+      document.getElementById('camposBuilderEmpty').style.display = 'block';
+    }
+  }
+
+  function _recopilarCamposBuilder() {
+    var items = document.getElementById('camposBuilderList').querySelectorAll('.campo-builder-item');
+    var campos = [];
+    var errores = [];
+
+    for (var i = 0; i < items.length; i++) {
+      var item = items[i];
+      var tag = item.querySelector('.cb-tag').value.trim();
+      var nombre = item.querySelector('.cb-nombre').value.trim();
+      var tipo = item.querySelector('.cb-tipo').value;
+      var requerido = item.querySelector('.cb-req').value === 'true';
+
+      if (!tag) { errores.push('Campo #' + (i + 1) + ': el tag es obligatorio.'); continue; }
+      if (!nombre) { errores.push('Campo #' + (i + 1) + ': el nombre es obligatorio.'); continue; }
+
+      // Verificar duplicados
+      if (campos.some(function(c) { return c.tag === tag; })) {
+        errores.push('Campo #' + (i + 1) + ': tag "' + tag + '" duplicado.');
+        continue;
+      }
+
+      campos.push({ tag: tag, nombre: nombre, tipo: tipo, requerido: requerido });
+    }
+
+    return { campos: campos, errores: errores };
+  }
+
+  function submitCrearDesdeHefesto(event) {
+    event.preventDefault();
+
+    var result = _recopilarCamposBuilder();
+
+    if (result.errores.length > 0) {
+      toast(result.errores.join('\n'), 'error');
+      return;
+    }
+
+    if (result.campos.length === 0) {
+      toast('Debe agregar al menos un campo a la plantilla.', 'error');
+      return;
+    }
+
+    var btn = document.getElementById('btnCrearPlantilla');
+    btn.disabled = true;
+    btn.textContent = 'Creando plantilla...';
+    setLoading(true);
+
+    var datos = {
+      nombre:         document.getElementById('crear_nombre').value.trim(),
+      descripcion:    document.getElementById('crear_descripcion').value.trim(),
+      carpetaDefault: document.getElementById('crear_carpeta').value.trim(),
+      campos:         result.campos
+    };
+
+    google.script.run
+      .withSuccessHandler(function(res) {
+        setLoading(false);
+        btn.disabled = false;
+        btn.textContent = '✨ Crear Plantilla y Generar Doc';
+
+        if (!res.success) {
+          toast(res.message, 'error');
+          return;
+        }
+
+        _mostrarResultadoRegistro(res.data, true);
+        document.getElementById('formCrearPlantilla').reset();
+        document.getElementById('camposBuilderList').innerHTML = '';
+        document.getElementById('camposBuilderEmpty').style.display = 'block';
+        _campoBuilderCount = 0;
+        cargarCatalogo();
+      })
+      .withFailureHandler(function(err) {
+        setLoading(false);
+        btn.disabled = false;
+        btn.textContent = '✨ Crear Plantilla y Generar Doc';
+        toast(err.message, 'error');
+      })
+      .crearPlantillaDesdeHefesto(datos);
+  }
+
+  // ── Resultado compartido ──
+
+  function _mostrarResultadoRegistro(data, esDesdeHefesto) {
+    var panelRes = document.getElementById('reg_resultado');
+    panelRes.style.display = 'block';
+
+    var tagsHtml = '';
+    if (data.campos && data.campos.length > 0) {
+      tagsHtml = '<div class="tags-grid">';
+      data.campos.forEach(function(c) {
+        tagsHtml += '<span class="tag-chip">' + c.tag + '</span>';
+      });
+      tagsHtml += '</div>';
+    }
+
+    var extraHtml = '';
+    if (esDesdeHefesto && data.linkDoc) {
+      extraHtml =
+        '<div style="margin-top:10px; font-size:12px;">' +
+        '  <strong>📄 Google Doc creado:</strong> ' +
+        '  <a href="' + data.linkDoc + '" target="_blank" style="color:var(--blue);">Abrir para editar formato →</a>' +
+        '</div>';
+    }
+
+    panelRes.innerHTML =
+      '<div class="result-panel">' +
+      '  <div class="result-icon">✅</div>' +
+      '  <div class="result-text">' +
+      '    <strong>Plantilla ' + (esDesdeHefesto ? 'creada' : 'registrada') + ' exitosamente</strong>' +
+      '    <span>Se ' + (esDesdeHefesto ? 'crearon' : 'detectaron') + ' ' + data.cantidadTags + ' campos.</span>' +
+      tagsHtml +
+      extraHtml +
+      '  </div>' +
+      '</div>' +
+      '<div style="margin-top:12px; display:flex; gap:8px;">' +
+      '  <button class="btn btn-secondary btn-sm" onclick="cargarCatalogo(); navegarVista(\'catalogo\');">📋 Ver Catálogo</button>' +
+      '  <button class="btn btn-primary btn-sm" onclick="cargarCatalogo(); abrirCampos(\'' + data.idPlantilla + '\');">✏️ Gestionar Campos</button>' +
+      (esDesdeHefesto && data.linkDoc
+        ? '  <a href="' + data.linkDoc + '" target="_blank" class="btn btn-green btn-sm">📄 Abrir Google Doc</a>'
+        : '') +
+      '</div>';
+
+    panelRes.scrollIntoView({ behavior: 'smooth' });
   }
 </script>

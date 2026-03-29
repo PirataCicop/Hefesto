@@ -47,16 +47,19 @@
 
     var html = '<table class="tbl">';
     html += '<thead><tr>';
-    html += '<th style="width:35%;">Plantilla</th>';
-    html += '<th style="width:15%;">Tags</th>';
-    html += '<th style="width:18%;">Última Mod.</th>';
+    html += '<th style="width:30%;">Plantilla</th>';
+    html += '<th style="width:15%;">Campos</th>';
+    html += '<th style="width:15%;">Última Mod.</th>';
     html += '<th style="width:10%; text-align:center;">Estado</th>';
-    html += '<th style="width:22%; text-align:right;">Acciones</th>';
+    html += '<th style="width:30%; text-align:right;">Acciones</th>';
     html += '</tr></thead><tbody>';
 
     _plantillas.forEach(function(pl) {
       var campos = [];
       try { campos = JSON.parse(pl.camposJson); } catch(e) {}
+
+      var docCount = campos.filter(function(c) { return c.origen === 'doc'; }).length;
+      var manualCount = campos.filter(function(c) { return c.origen === 'manual'; }).length;
 
       var badgeEstado = pl.activa
         ? '<span class="badge badge-activa">Activa</span>'
@@ -70,8 +73,15 @@
       if (pl.descripcion) html += '<div class="tbl-desc">' + _esc(pl.descripcion) + '</div>';
       html += '</td>';
 
-      // Tags
-      html += '<td><span class="badge badge-tags">' + campos.length + ' campos</span></td>';
+      // Campos con desglose
+      html += '<td>';
+      html += '<span class="badge badge-tags">' + campos.length + ' total</span>';
+      if (manualCount > 0) {
+        html += '<div style="margin-top:3px; font-size:10px; color:var(--text-3);">';
+        html += docCount + ' doc · ' + manualCount + ' manual';
+        html += '</div>';
+      }
+      html += '</td>';
 
       // Última mod
       html += '<td class="tbl-mono">' + (pl.ultimaMod || '—') + '</td>';
@@ -84,7 +94,8 @@
       if (pl.activa) {
         html += '<button class="btn btn-green btn-sm" onclick="abrirGenerador(\'' + pl.idPlantilla + '\')" style="margin-right:4px;">Generar</button>';
       }
-      html += '<button class="btn btn-ghost btn-sm" onclick="reescanear(\'' + pl.idPlantilla + '\')" title="Re-escanear tags">🔄</button>';
+      html += '<button class="btn btn-ghost btn-sm" onclick="abrirCampos(\'' + pl.idPlantilla + '\')" title="Gestionar campos">✏️</button>';
+      html += '<button class="btn btn-ghost btn-sm" onclick="reescanear(\'' + pl.idPlantilla + '\')" title="Re-escanear campos del documento">🔄</button>';
       html += '<button class="btn btn-ghost btn-sm" onclick="verTags(\'' + pl.idPlantilla + '\')" title="Ver campos">👁</button>';
       html += '</td>';
 
@@ -96,13 +107,13 @@
   }
 
   function reescanear(idPlantilla) {
-    if (!confirm('¿Re-escanear los tags de esta plantilla?\nUse esto si editó el Google Doc original.')) return;
+    if (!confirm('¿Re-escanear los campos del documento?\n\nLos campos manuales se preservarán.')) return;
     setLoading(true);
     google.script.run
       .withSuccessHandler(function(res) {
         setLoading(false);
         if (!res.success) { toast(res.message, 'error'); return; }
-        toast('Tags actualizados: ' + res.data.cantidadTags + ' campos detectados.', 'ok');
+        toast('Campos actualizados: ' + res.data.camposDoc + ' del doc, ' + res.data.camposManuales + ' manuales.', 'ok');
         cargarCatalogo();
       })
       .withFailureHandler(function(err) { setLoading(false); toast(err.message, 'error'); })
@@ -116,13 +127,15 @@
     try { campos = JSON.parse(pl.camposJson); } catch(e) {}
 
     if (campos.length === 0) {
-      toast('Esta plantilla no tiene tags registrados.', 'error');
+      toast('Esta plantilla no tiene campos registrados.', 'error');
       return;
     }
 
-    var msg = 'Tags en "' + pl.nombre + '":\n\n';
+    var msg = 'Campos en "' + pl.nombre + '":\n\n';
     campos.forEach(function(c, i) {
-      msg += (i + 1) + '. ' + c.tag + ' → ' + c.nombre + ' (' + c.tipo + ')\n';
+      var origen = c.origen === 'doc' ? '📄' : '✋';
+      var base = c.idBaseContenido ? ' [Base vinculada]' : '';
+      msg += (i + 1) + '. ' + origen + ' ' + c.tag + ' → ' + c.nombre + ' (' + c.tipo + ')' + base + '\n';
     });
     alert(msg);
   }

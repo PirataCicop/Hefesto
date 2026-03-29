@@ -1,0 +1,249 @@
+<!-- View_Bases.html — Gestión de Bases de Contenido globales -->
+
+<div class="card">
+  <div class="card-header">
+    <h2>Bases de Contenido</h2>
+    <div style="display:flex; gap:6px;">
+      <button class="btn btn-ghost btn-sm" onclick="cargarBases()">↻ Actualizar</button>
+      <button class="btn btn-primary btn-sm" onclick="mostrarFormBase()">＋ Nueva Base</button>
+    </div>
+  </div>
+  <div class="card-body flush" id="basesContenido">
+    <div class="empty">
+      <div class="empty-icon">📚</div>
+      <div class="empty-title">Cargando bases...</div>
+    </div>
+  </div>
+</div>
+
+<!-- Modal para crear/editar Base de Contenido -->
+<div class="modal-overlay" id="modalBase">
+  <div class="modal">
+    <div class="modal-header">
+      <h3 id="modalBaseTitulo">Nueva Base de Contenido</h3>
+      <button class="modal-close" onclick="cerrarModalBase()">✕</button>
+    </div>
+    <div class="modal-body">
+      <form id="formBase" onsubmit="submitBase(event)">
+        <input type="hidden" id="base_id" value="">
+
+        <div class="form-group">
+          <label class="form-label">Nombre de la base <span class="req">*</span></label>
+          <input type="text" id="base_nombre" class="form-input" required
+                 placeholder="Ej: Fiscales, Departamentos, Tipos de Documento">
+        </div>
+
+        <div class="form-group">
+          <label class="form-label">Descripción</label>
+          <input type="text" id="base_descripcion" class="form-input"
+                 placeholder="Descripción breve del contenido de esta lista">
+        </div>
+
+        <div class="form-group">
+          <label class="form-label">Ítems <span class="req">*</span></label>
+          <div class="form-hint" style="margin-bottom:8px;">
+            Escriba un ítem por línea. Estos serán las opciones disponibles en los desplegables.
+          </div>
+          <textarea id="base_items" class="form-textarea" rows="8" required
+                    placeholder="Juan Pérez&#10;María López&#10;Carlos García&#10;..."></textarea>
+          <div class="items-counter" id="base_itemsCount">0 ítems</div>
+        </div>
+
+        <div style="display:flex; gap:8px; margin-top:20px;">
+          <button type="submit" class="btn btn-primary" id="btnGuardarBase">
+            Guardar Base
+          </button>
+          <button type="button" class="btn btn-secondary" onclick="cerrarModalBase()">
+            Cancelar
+          </button>
+        </div>
+      </form>
+    </div>
+  </div>
+</div>
+
+<script>
+  var _basesContenido = [];
+
+  function cargarBases() {
+    setLoading(true);
+    google.script.run
+      .withSuccessHandler(function(datos) {
+        _basesContenido = datos;
+        renderizarBases();
+        setLoading(false);
+      })
+      .withFailureHandler(function(err) {
+        setLoading(false);
+        document.getElementById('basesContenido').innerHTML =
+          '<div class="empty"><div class="empty-icon">⚠️</div>' +
+          '<div class="empty-title">Error al cargar</div>' +
+          '<div class="empty-desc">' + err.message + '</div></div>';
+      })
+      .obtenerBasesContenido();
+  }
+
+  function renderizarBases() {
+    var contenedor = document.getElementById('basesContenido');
+
+    if (_basesContenido.length === 0) {
+      contenedor.innerHTML =
+        '<div class="empty">' +
+        '  <div class="empty-icon">📚</div>' +
+        '  <div class="empty-title">Sin bases de contenido</div>' +
+        '  <div class="empty-desc">Cree listas reutilizables (Fiscales, Departamentos, etc.) para usarlas como desplegables en los formularios de generación.</div>' +
+        '</div>';
+      return;
+    }
+
+    var html = '<table class="tbl">';
+    html += '<thead><tr>';
+    html += '<th style="width:30%;">Base</th>';
+    html += '<th style="width:30%;">Descripción</th>';
+    html += '<th style="width:12%; text-align:center;">Ítems</th>';
+    html += '<th style="width:15%;">Última Mod.</th>';
+    html += '<th style="width:13%; text-align:right;">Acciones</th>';
+    html += '</tr></thead><tbody>';
+
+    _basesContenido.forEach(function(base) {
+      var items = [];
+      try { items = JSON.parse(base.itemsJson); } catch(e) {}
+
+      html += '<tr>';
+      html += '<td><div class="tbl-nombre">' + _escB(base.nombre) + '</div></td>';
+      html += '<td><div class="tbl-desc">' + _escB(base.descripcion || '—') + '</div></td>';
+      html += '<td style="text-align:center;"><span class="badge badge-tags">' + items.length + '</span></td>';
+      html += '<td class="tbl-mono">' + (base.ultimaMod || '—') + '</td>';
+      html += '<td style="text-align:right;">';
+      html += '<button class="btn btn-ghost btn-sm" onclick="editarBase(\'' + base.idBase + '\')" title="Editar">✏️</button>';
+      html += '<button class="btn btn-ghost btn-sm" onclick="borrarBase(\'' + base.idBase + '\')" title="Eliminar">🗑️</button>';
+      html += '</td>';
+      html += '</tr>';
+    });
+
+    html += '</tbody></table>';
+    contenedor.innerHTML = html;
+  }
+
+  // ── Modal Base ──
+
+  function mostrarFormBase(base) {
+    document.getElementById('base_id').value = base ? base.idBase : '';
+    document.getElementById('base_nombre').value = base ? base.nombre : '';
+    document.getElementById('base_descripcion').value = base ? (base.descripcion || '') : '';
+    document.getElementById('modalBaseTitulo').textContent = base ? 'Editar Base de Contenido' : 'Nueva Base de Contenido';
+
+    var items = [];
+    if (base) {
+      try { items = JSON.parse(base.itemsJson); } catch(e) {}
+    }
+    document.getElementById('base_items').value = items.join('\n');
+    _actualizarConteoItems();
+
+    document.getElementById('modalBase').classList.add('active');
+  }
+
+  function cerrarModalBase() {
+    document.getElementById('modalBase').classList.remove('active');
+    document.getElementById('formBase').reset();
+  }
+
+  function editarBase(idBase) {
+    var base = _basesContenido.find(function(b) { return b.idBase === idBase; });
+    if (!base) return;
+    mostrarFormBase(base);
+  }
+
+  function borrarBase(idBase) {
+    var base = _basesContenido.find(function(b) { return b.idBase === idBase; });
+    if (!base) return;
+    if (!confirm('¿Eliminar la base "' + base.nombre + '"?\n\nEsta acción no se puede deshacer.')) return;
+
+    setLoading(true);
+    google.script.run
+      .withSuccessHandler(function(res) {
+        setLoading(false);
+        if (!res.success) { toast(res.message, 'error'); return; }
+        toast('Base eliminada correctamente.', 'ok');
+        cargarBases();
+      })
+      .withFailureHandler(function(err) { setLoading(false); toast(err.message, 'error'); })
+      .eliminarBaseContenido(idBase);
+  }
+
+  function submitBase(event) {
+    event.preventDefault();
+    var idBase = document.getElementById('base_id').value;
+    var nombre = document.getElementById('base_nombre').value.trim();
+    var descripcion = document.getElementById('base_descripcion').value.trim();
+    var itemsTexto = document.getElementById('base_items').value.trim();
+
+    var items = itemsTexto.split('\n')
+      .map(function(l) { return l.trim(); })
+      .filter(function(l) { return l.length > 0; });
+
+    if (items.length === 0) {
+      toast('Agregue al menos un ítem a la base.', 'error');
+      return;
+    }
+
+    var btn = document.getElementById('btnGuardarBase');
+    btn.disabled = true;
+    btn.textContent = 'Guardando...';
+    setLoading(true);
+
+    var datos = { nombre: nombre, descripcion: descripcion, items: items };
+
+    if (idBase) {
+      datos.idBase = idBase;
+      google.script.run
+        .withSuccessHandler(function(res) {
+          _finSubmitBase(res, btn);
+        })
+        .withFailureHandler(function(err) { _errSubmitBase(err, btn); })
+        .actualizarBaseContenido(datos);
+    } else {
+      google.script.run
+        .withSuccessHandler(function(res) {
+          _finSubmitBase(res, btn);
+        })
+        .withFailureHandler(function(err) { _errSubmitBase(err, btn); })
+        .crearBaseContenido(datos);
+    }
+  }
+
+  function _finSubmitBase(res, btn) {
+    setLoading(false);
+    btn.disabled = false;
+    btn.textContent = 'Guardar Base';
+    if (!res.success) { toast(res.message, 'error'); return; }
+    toast('Base guardada correctamente.', 'ok');
+    cerrarModalBase();
+    cargarBases();
+  }
+
+  function _errSubmitBase(err, btn) {
+    setLoading(false);
+    btn.disabled = false;
+    btn.textContent = 'Guardar Base';
+    toast(err.message, 'error');
+  }
+
+  function _actualizarConteoItems() {
+    var textarea = document.getElementById('base_items');
+    var count = textarea.value.trim().split('\n').filter(function(l) { return l.trim().length > 0; }).length;
+    document.getElementById('base_itemsCount').textContent = count + ' ítem' + (count !== 1 ? 's' : '');
+  }
+
+  // Listener para contar ítems en tiempo real
+  document.addEventListener('DOMContentLoaded', function() {
+    var ta = document.getElementById('base_items');
+    if (ta) ta.addEventListener('input', _actualizarConteoItems);
+  });
+
+  function _escB(str) {
+    var el = document.createElement('span');
+    el.textContent = str || '';
+    return el.innerHTML;
+  }
+</script>

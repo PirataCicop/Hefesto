@@ -1,0 +1,385 @@
+<!-- View_Campos.html — Gestión híbrida de campos por plantilla -->
+
+<div class="card" id="cardCampos">
+  <div class="gen-header">
+    <button class="gen-header-back" onclick="navegarVista('catalogo')" title="Volver">←</button>
+    <h2 id="campos_titulo">Campos de la Plantilla</h2>
+    <div style="display:flex; gap:6px; margin-left:auto;">
+      <button class="btn btn-ghost btn-sm" onclick="reescanearDesdeCampos()" title="Re-escanear documento">🔄 Re-escanear Doc</button>
+      <button class="btn btn-primary btn-sm" onclick="mostrarFormCampoManual()">＋ Campo Manual</button>
+    </div>
+  </div>
+
+  <div id="campos_contenido">
+    <div class="empty">
+      <div class="empty-icon">⏳</div>
+      <div class="empty-title">Seleccione una plantilla del catálogo</div>
+    </div>
+  </div>
+</div>
+
+<!-- Modal para agregar campo manual -->
+<div class="modal-overlay" id="modalCampoManual">
+  <div class="modal">
+    <div class="modal-header">
+      <h3>Agregar Campo Manual</h3>
+      <button class="modal-close" onclick="cerrarModalCampo()">✕</button>
+    </div>
+    <div class="modal-body">
+      <form id="formCampoManual" onsubmit="submitCampoManual(event)">
+
+        <div class="form-group">
+          <label class="form-label">Tag del campo <span class="req">*</span></label>
+          <input type="text" id="cm_tag" class="form-input" required
+                 placeholder="Ej: OBSERVACIONES (se convertirá a {{OBSERVACIONES}})">
+          <div class="form-hint">Se normalizará a MAYÚSCULAS con formato <code>{{TAG}}</code></div>
+        </div>
+
+        <div class="form-group">
+          <label class="form-label">Nombre legible <span class="req">*</span></label>
+          <input type="text" id="cm_nombre" class="form-input" required
+                 placeholder="Ej: Observaciones">
+        </div>
+
+        <div class="form-row form-row-2">
+          <div class="form-group">
+            <label class="form-label">Tipo de campo</label>
+            <select id="cm_tipo" class="form-select">
+              <option value="texto">Texto</option>
+              <option value="textarea">Texto largo</option>
+              <option value="fecha">Fecha</option>
+              <option value="seleccion">Selección (Base de Contenido)</option>
+            </select>
+          </div>
+          <div class="form-group">
+            <label class="form-label">¿Requerido?</label>
+            <select id="cm_requerido" class="form-select">
+              <option value="true">Sí</option>
+              <option value="false">No</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="form-group" id="cm_baseGroup" style="display:none;">
+          <label class="form-label">Base de Contenido vinculada</label>
+          <select id="cm_base" class="form-select">
+            <option value="">— Sin base vinculada —</option>
+          </select>
+        </div>
+
+        <div style="display:flex; gap:8px; margin-top:20px;">
+          <button type="submit" class="btn btn-primary" id="btnAgregarCampo">
+            Agregar Campo
+          </button>
+          <button type="button" class="btn btn-secondary" onclick="cerrarModalCampo()">
+            Cancelar
+          </button>
+        </div>
+      </form>
+    </div>
+  </div>
+</div>
+
+<script>
+  var _plantillaCampos = null;
+  var _camposList = [];
+  var _basesParaCampos = [];
+
+  /**
+   * Abre la vista de campos para una plantilla específica.
+   */
+  function abrirCampos(idPlantilla) {
+    var pl = _plantillas.find(function(p) { return p.idPlantilla === idPlantilla; });
+    if (!pl) { toast('Plantilla no encontrada.', 'error'); return; }
+
+    _plantillaCampos = pl;
+    try {
+      _camposList = JSON.parse(pl.camposJson);
+    } catch(e) {
+      _camposList = [];
+    }
+
+    navegarVista('campos');
+    document.getElementById('campos_titulo').textContent = 'Campos: ' + pl.nombre;
+
+    // Cargar bases de contenido para los selectores
+    google.script.run
+      .withSuccessHandler(function(bases) {
+        _basesParaCampos = bases;
+        _renderizarCampos();
+      })
+      .withFailureHandler(function() {
+        _basesParaCampos = [];
+        _renderizarCampos();
+      })
+      .obtenerBasesContenido();
+  }
+
+  /**
+   * Renderiza la lista de campos con indicadores de origen.
+   */
+  function _renderizarCampos() {
+    var html = '';
+
+    if (_camposList.length === 0) {
+      html = '<div class="empty">' +
+        '<div class="empty-icon">📭</div>' +
+        '<div class="empty-title">Sin campos detectados</div>' +
+        '<div class="empty-desc">Re-escanee el documento o agregue campos manualmente.</div>' +
+        '</div>';
+      document.getElementById('campos_contenido').innerHTML = html;
+      return;
+    }
+
+    html += '<div class="campos-list">';
+
+    _camposList.forEach(function(campo, idx) {
+      var origenClass = campo.origen === 'doc' ? 'badge-doc' : 'badge-manual';
+      var origenLabel = campo.origen === 'doc' ? '📄 Doc' : '✋ Manual';
+      var origenIcon = campo.origen === 'doc' ? '🔵' : '🟢';
+
+      // Buscar nombre de base vinculada
+      var baseNombre = '—';
+      if (campo.idBaseContenido) {
+        var base = _basesParaCampos.find(function(b) { return b.idBase === campo.idBaseContenido; });
+        baseNombre = base ? base.nombre : '(base eliminada)';
+      }
+
+      html += '<div class="campo-item">';
+
+      // Encabezado del campo
+      html += '<div class="campo-header">';
+      html += '<div class="campo-tag-row">';
+      html += '<span class="campo-origen ' + origenClass + '">' + origenLabel + '</span>';
+      html += '<code class="campo-tag">' + _escC(campo.tag) + '</code>';
+      html += '</div>';
+      html += '<div class="campo-actions">';
+      if (campo.origen === 'manual') {
+        html += '<button class="btn btn-ghost btn-sm campo-delete" onclick="eliminarCampo(' + idx + ')" title="Eliminar campo manual">🗑️</button>';
+      }
+      html += '</div>';
+      html += '</div>';
+
+      // Detalles editables
+      html += '<div class="campo-details">';
+
+      // Nombre
+      html += '<div class="campo-field">';
+      html += '<label class="campo-field-label">Nombre</label>';
+      html += '<input type="text" class="form-input form-input-sm" value="' + _escC(campo.nombre) + '" ';
+      html += 'onchange="editarCampoLocal(' + idx + ', \'nombre\', this.value)">';
+      html += '</div>';
+
+      // Tipo
+      html += '<div class="campo-field">';
+      html += '<label class="campo-field-label">Tipo</label>';
+      html += '<select class="form-select form-input-sm" onchange="editarCampoLocal(' + idx + ', \'tipo\', this.value)">';
+      var tipos = [
+        { v: 'texto', l: 'Texto' },
+        { v: 'textarea', l: 'Texto largo' },
+        { v: 'fecha', l: 'Fecha' },
+        { v: 'seleccion', l: 'Selección' }
+      ];
+      tipos.forEach(function(t) {
+        html += '<option value="' + t.v + '"' + (campo.tipo === t.v ? ' selected' : '') + '>' + t.l + '</option>';
+      });
+      html += '</select>';
+      html += '</div>';
+
+      // Requerido
+      html += '<div class="campo-field">';
+      html += '<label class="campo-field-label">Requerido</label>';
+      html += '<select class="form-select form-input-sm" onchange="editarCampoLocal(' + idx + ', \'requerido\', this.value === \'true\')">';
+      html += '<option value="true"' + (campo.requerido ? ' selected' : '') + '>Sí</option>';
+      html += '<option value="false"' + (!campo.requerido ? ' selected' : '') + '>No</option>';
+      html += '</select>';
+      html += '</div>';
+
+      // Base de Contenido
+      html += '<div class="campo-field">';
+      html += '<label class="campo-field-label">Base de Contenido</label>';
+      html += '<select class="form-select form-input-sm" onchange="editarCampoLocal(' + idx + ', \'idBaseContenido\', this.value)">';
+      html += '<option value="">— Ninguna —</option>';
+      _basesParaCampos.forEach(function(b) {
+        html += '<option value="' + b.idBase + '"' + (campo.idBaseContenido === b.idBase ? ' selected' : '') + '>' + _escC(b.nombre) + '</option>';
+      });
+      html += '</select>';
+      html += '</div>';
+
+      html += '</div>'; // campo-details
+      html += '</div>'; // campo-item
+    });
+
+    html += '</div>'; // campos-list
+
+    // Resumen
+    var docCount = _camposList.filter(function(c) { return c.origen === 'doc'; }).length;
+    var manualCount = _camposList.filter(function(c) { return c.origen === 'manual'; }).length;
+    html += '<div class="campos-summary">';
+    html += '<span class="badge badge-doc">📄 ' + docCount + ' del documento</span> ';
+    html += '<span class="badge badge-manual">✋ ' + manualCount + ' manuales</span> ';
+    html += '<span class="badge badge-tags">' + _camposList.length + ' total</span>';
+    html += '</div>';
+
+    document.getElementById('campos_contenido').innerHTML = html;
+  }
+
+  /**
+   * Edita un campo localmente y envía al backend.
+   */
+  function editarCampoLocal(indice, prop, valor) {
+    var cambios = {};
+    cambios[prop] = valor;
+
+    setLoading(true);
+    google.script.run
+      .withSuccessHandler(function(res) {
+        setLoading(false);
+        if (!res.success) { toast(res.message, 'error'); return; }
+        _camposList = res.data.campos;
+        // Actualizar también en _plantillas global
+        if (_plantillaCampos) {
+          _plantillaCampos.camposJson = JSON.stringify(_camposList);
+          var plGlobal = _plantillas.find(function(p) { return p.idPlantilla === _plantillaCampos.idPlantilla; });
+          if (plGlobal) plGlobal.camposJson = JSON.stringify(_camposList);
+        }
+        _renderizarCampos();
+      })
+      .withFailureHandler(function(err) {
+        setLoading(false);
+        toast(err.message, 'error');
+      })
+      .editarCampo(_plantillaCampos.idPlantilla, indice, cambios);
+  }
+
+  /**
+   * Elimina un campo manual.
+   */
+  function eliminarCampo(indice) {
+    if (!confirm('¿Eliminar este campo manual?')) return;
+
+    setLoading(true);
+    google.script.run
+      .withSuccessHandler(function(res) {
+        setLoading(false);
+        if (!res.success) { toast(res.message, 'error'); return; }
+        _camposList = res.data.campos;
+        if (_plantillaCampos) {
+          _plantillaCampos.camposJson = JSON.stringify(_camposList);
+          var plGlobal = _plantillas.find(function(p) { return p.idPlantilla === _plantillaCampos.idPlantilla; });
+          if (plGlobal) plGlobal.camposJson = JSON.stringify(_camposList);
+        }
+        toast('Campo eliminado.', 'ok');
+        _renderizarCampos();
+      })
+      .withFailureHandler(function(err) {
+        setLoading(false);
+        toast(err.message, 'error');
+      })
+      .eliminarCampoManual(_plantillaCampos.idPlantilla, indice);
+  }
+
+  /**
+   * Re-escanea el documento desde la vista de campos.
+   */
+  function reescanearDesdeCampos() {
+    if (!_plantillaCampos) return;
+    if (!confirm('¿Re-escanear el documento?\n\nLos campos manuales se preservarán.')) return;
+
+    setLoading(true);
+    google.script.run
+      .withSuccessHandler(function(res) {
+        setLoading(false);
+        if (!res.success) { toast(res.message, 'error'); return; }
+        _camposList = res.data.campos;
+        if (_plantillaCampos) {
+          _plantillaCampos.camposJson = JSON.stringify(_camposList);
+          var plGlobal = _plantillas.find(function(p) { return p.idPlantilla === _plantillaCampos.idPlantilla; });
+          if (plGlobal) plGlobal.camposJson = JSON.stringify(_camposList);
+        }
+        toast('Re-escaneo completo: ' + res.data.camposDoc + ' del doc, ' + res.data.camposManuales + ' manuales.', 'ok');
+        _renderizarCampos();
+      })
+      .withFailureHandler(function(err) {
+        setLoading(false);
+        toast(err.message, 'error');
+      })
+      .reescanearPlantilla(_plantillaCampos.idPlantilla);
+  }
+
+  // ── Modal campo manual ──
+
+  function mostrarFormCampoManual() {
+    // Poblar selector de bases
+    var selectBase = document.getElementById('cm_base');
+    selectBase.innerHTML = '<option value="">— Sin base vinculada —</option>';
+    _basesParaCampos.forEach(function(b) {
+      selectBase.innerHTML += '<option value="' + b.idBase + '">' + _escC(b.nombre) + '</option>';
+    });
+
+    document.getElementById('modalCampoManual').classList.add('active');
+  }
+
+  function cerrarModalCampo() {
+    document.getElementById('modalCampoManual').classList.remove('active');
+    document.getElementById('formCampoManual').reset();
+    document.getElementById('cm_baseGroup').style.display = 'none';
+  }
+
+  // Mostrar/ocultar selector de base según tipo
+  document.addEventListener('DOMContentLoaded', function() {
+    var sel = document.getElementById('cm_tipo');
+    if (sel) {
+      sel.addEventListener('change', function() {
+        document.getElementById('cm_baseGroup').style.display =
+          this.value === 'seleccion' ? 'block' : 'none';
+      });
+    }
+  });
+
+  function submitCampoManual(event) {
+    event.preventDefault();
+    var campo = {
+      tag: document.getElementById('cm_tag').value.trim(),
+      nombre: document.getElementById('cm_nombre').value.trim(),
+      tipo: document.getElementById('cm_tipo').value,
+      requerido: document.getElementById('cm_requerido').value === 'true',
+      idBaseContenido: document.getElementById('cm_base').value || null
+    };
+
+    var btn = document.getElementById('btnAgregarCampo');
+    btn.disabled = true;
+    btn.textContent = 'Agregando...';
+    setLoading(true);
+
+    google.script.run
+      .withSuccessHandler(function(res) {
+        setLoading(false);
+        btn.disabled = false;
+        btn.textContent = 'Agregar Campo';
+        if (!res.success) { toast(res.message, 'error'); return; }
+        _camposList = res.data.campos;
+        if (_plantillaCampos) {
+          _plantillaCampos.camposJson = JSON.stringify(_camposList);
+          var plGlobal = _plantillas.find(function(p) { return p.idPlantilla === _plantillaCampos.idPlantilla; });
+          if (plGlobal) plGlobal.camposJson = JSON.stringify(_camposList);
+        }
+        toast('Campo agregado correctamente.', 'ok');
+        cerrarModalCampo();
+        _renderizarCampos();
+      })
+      .withFailureHandler(function(err) {
+        setLoading(false);
+        btn.disabled = false;
+        btn.textContent = 'Agregar Campo';
+        toast(err.message, 'error');
+      })
+      .agregarCampoManual(_plantillaCampos.idPlantilla, campo);
+  }
+
+  function _escC(str) {
+    var el = document.createElement('span');
+    el.textContent = str || '';
+    return el.innerHTML;
+  }
+</script>

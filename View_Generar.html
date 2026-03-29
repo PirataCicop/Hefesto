@@ -17,6 +17,7 @@
 <script>
   var _plantillaActiva = null;
   var _camposActivos = [];
+  var _basesItems = {}; // Cache de ítems de bases: { idBase: { items: [], nombre: "" } }
 
   /**
    * Abre el generador con los campos de una plantilla específica.
@@ -33,13 +34,40 @@
     }
 
     if (_camposActivos.length === 0) {
-      toast('Esta plantilla no tiene tags detectados. Re-escanéela primero.', 'error');
+      toast('Esta plantilla no tiene campos detectados. Re-escanéela o agregue campos manualmente.', 'error');
       return;
     }
 
     navegarVista('generar');
     document.getElementById('gen_titulo').textContent = pl.nombre;
-    _renderizarFormulario();
+
+    // Recopilar IDs de bases vinculadas
+    var idsBase = [];
+    _camposActivos.forEach(function(c) {
+      if (c.idBaseContenido && idsBase.indexOf(c.idBaseContenido) === -1) {
+        idsBase.push(c.idBaseContenido);
+      }
+    });
+
+    if (idsBase.length > 0) {
+      // Cargar ítems de bases vinculadas antes de renderizar
+      setLoading(true);
+      google.script.run
+        .withSuccessHandler(function(data) {
+          setLoading(false);
+          _basesItems = data || {};
+          _renderizarFormulario();
+        })
+        .withFailureHandler(function() {
+          setLoading(false);
+          _basesItems = {};
+          _renderizarFormulario();
+        })
+        .obtenerItemsMultiplesBases(idsBase);
+    } else {
+      _basesItems = {};
+      _renderizarFormulario();
+    }
   }
 
   /**
@@ -52,24 +80,47 @@
     html += '<div class="gen-section">';
     html += '<div class="gen-section-title">Campos del Documento (' + _camposActivos.length + ')</div>';
 
-    // Agrupar de a 2 para layout
     for (var i = 0; i < _camposActivos.length; i++) {
       var campo = _camposActivos[i];
       var fieldId = 'gen_field_' + i;
       var reqMark = campo.requerido ? '<span class="req">*</span>' : '';
+      var origenDot = campo.origen === 'doc'
+        ? '<span class="campo-dot campo-dot-doc" title="Detectado del documento"></span>'
+        : '<span class="campo-dot campo-dot-manual" title="Campo manual"></span>';
 
       html += '<div class="form-group">';
-      html += '<label class="form-label">' + _esc(campo.nombre) + ' ' + reqMark + '</label>';
+      html += '<label class="form-label">' + origenDot + ' ' + _esc(campo.nombre) + ' ' + reqMark + '</label>';
 
-      if (campo.tipo === 'textarea') {
+      // Si tiene base de contenido vinculada → renderizar como select
+      if (campo.idBaseContenido && _basesItems[campo.idBaseContenido]) {
+        var baseData = _basesItems[campo.idBaseContenido];
+        html += '<select id="' + fieldId + '" class="form-select"';
+        if (campo.requerido) html += ' required';
+        html += '>';
+        html += '<option value="">— Seleccionar ' + _esc(baseData.nombre) + ' —</option>';
+        baseData.items.forEach(function(item) {
+          html += '<option value="' + _esc(item) + '">' + _esc(item) + '</option>';
+        });
+        html += '</select>';
+
+      } else if (campo.tipo === 'seleccion') {
+        // Tipo selección pero sin base vinculada → texto libre con indicador
+        html += '<input type="text" id="' + fieldId + '" class="form-input"';
+        if (campo.requerido) html += ' required';
+        html += ' placeholder="' + _esc(campo.tag) + ' (sin base vinculada)"';
+        html += '>';
+
+      } else if (campo.tipo === 'textarea') {
         html += '<textarea id="' + fieldId + '" class="form-textarea" rows="3"';
         if (campo.requerido) html += ' required';
         html += ' placeholder="' + _esc(campo.tag) + '"';
         html += '></textarea>';
+
       } else if (campo.tipo === 'fecha') {
         html += '<input type="date" id="' + fieldId + '" class="form-input"';
         if (campo.requerido) html += ' required';
         html += '>';
+
       } else {
         html += '<input type="text" id="' + fieldId + '" class="form-input"';
         if (campo.requerido) html += ' required';
