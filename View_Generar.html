@@ -1,0 +1,240 @@
+<!-- View_Generar.html — Formulario dinámico de generación -->
+
+<div class="card" id="cardGenerador">
+  <div class="gen-header">
+    <button class="gen-header-back" onclick="navegarVista('catalogo')" title="Volver">←</button>
+    <h2 id="gen_titulo">Generar Documento</h2>
+  </div>
+
+  <div id="gen_contenido">
+    <div class="empty">
+      <div class="empty-icon">⏳</div>
+      <div class="empty-title">Seleccione una plantilla del catálogo</div>
+    </div>
+  </div>
+</div>
+
+<script>
+  var _plantillaActiva = null;
+  var _camposActivos = [];
+
+  /**
+   * Abre el generador con los campos de una plantilla específica.
+   */
+  function abrirGenerador(idPlantilla) {
+    var pl = _plantillas.find(function(p) { return p.idPlantilla === idPlantilla; });
+    if (!pl) { toast('Plantilla no encontrada en memoria.', 'error'); return; }
+
+    _plantillaActiva = pl;
+    try {
+      _camposActivos = JSON.parse(pl.camposJson);
+    } catch(e) {
+      _camposActivos = [];
+    }
+
+    if (_camposActivos.length === 0) {
+      toast('Esta plantilla no tiene tags detectados. Re-escanéela primero.', 'error');
+      return;
+    }
+
+    navegarVista('generar');
+    document.getElementById('gen_titulo').textContent = pl.nombre;
+    _renderizarFormulario();
+  }
+
+  /**
+   * Construye dinámicamente el formulario basado en los campos de la plantilla.
+   */
+  function _renderizarFormulario() {
+    var html = '';
+
+    // ── Sección: Campos del documento ──
+    html += '<div class="gen-section">';
+    html += '<div class="gen-section-title">Campos del Documento (' + _camposActivos.length + ')</div>';
+
+    // Agrupar de a 2 para layout
+    for (var i = 0; i < _camposActivos.length; i++) {
+      var campo = _camposActivos[i];
+      var fieldId = 'gen_field_' + i;
+      var reqMark = campo.requerido ? '<span class="req">*</span>' : '';
+
+      html += '<div class="form-group">';
+      html += '<label class="form-label">' + _esc(campo.nombre) + ' ' + reqMark + '</label>';
+
+      if (campo.tipo === 'textarea') {
+        html += '<textarea id="' + fieldId + '" class="form-textarea" rows="3"';
+        if (campo.requerido) html += ' required';
+        html += ' placeholder="' + _esc(campo.tag) + '"';
+        html += '></textarea>';
+      } else if (campo.tipo === 'fecha') {
+        html += '<input type="date" id="' + fieldId + '" class="form-input"';
+        if (campo.requerido) html += ' required';
+        html += '>';
+      } else {
+        html += '<input type="text" id="' + fieldId + '" class="form-input"';
+        if (campo.requerido) html += ' required';
+        html += ' placeholder="' + _esc(campo.tag) + '"';
+        html += '>';
+      }
+
+      html += '<div class="form-hint" style="font-family:var(--mono); font-size:10px;">' + _esc(campo.tag) + '</div>';
+      html += '</div>';
+    }
+
+    html += '</div>';
+
+    // ── Sección: Opciones de salida ──
+    html += '<div class="gen-section">';
+    html += '<div class="gen-section-title">Opciones de Salida</div>';
+
+    html += '<div class="form-row form-row-2">';
+
+    // Nombre del archivo
+    html += '<div class="form-group">';
+    html += '<label class="form-label">Nombre del archivo</label>';
+    html += '<input type="text" id="gen_nombreArchivo" class="form-input"';
+    html += ' placeholder="Se autogenera si queda vacío">';
+    html += '</div>';
+
+    // Formato
+    html += '<div class="form-group">';
+    html += '<label class="form-label">Formato de salida</label>';
+    html += '<select id="gen_formato" class="form-select">';
+    html += '<option value="docx">Word (.docx) — Subir a Drive</option>';
+    html += '<option value="gdoc">Google Doc — Mantener en Drive</option>';
+    html += '<option value="ambos">Ambos (Google Doc + .docx)</option>';
+    html += '</select>';
+    html += '</div>';
+
+    html += '</div>'; // cierre form-row
+
+    // Carpeta destino
+    html += '<div class="form-group">';
+    html += '<label class="form-label">Carpeta destino en Drive</label>';
+    html += '<input type="text" id="gen_carpetaDestino" class="form-input"';
+    var defaultCarpeta = _plantillaActiva.carpetaDefault || '';
+    html += ' value="' + _esc(defaultCarpeta) + '"';
+    html += ' placeholder="URL o ID de carpeta (usa la default de la plantilla si queda vacío)">';
+    html += '</div>';
+
+    html += '</div>';
+
+    // ── Botón generar ──
+    html += '<div class="gen-section" style="border-bottom:none;">';
+    html += '<button class="btn btn-green btn-full" onclick="ejecutarGeneracion()" id="btnGenerar" style="padding:12px; font-size:14px;">';
+    html += '⚡ Generar Documento';
+    html += '</button>';
+    html += '</div>';
+
+    // ── Panel de resultado ──
+    html += '<div id="gen_resultado" style="padding:0 20px 20px;"></div>';
+
+    document.getElementById('gen_contenido').innerHTML = html;
+  }
+
+  /**
+   * Recopila datos del formulario y llama al backend.
+   */
+  function ejecutarGeneracion() {
+    // Validar campos requeridos
+    var datosFormulario = {};
+    for (var i = 0; i < _camposActivos.length; i++) {
+      var campo = _camposActivos[i];
+      var el = document.getElementById('gen_field_' + i);
+      var valor = el.value.trim();
+
+      if (campo.requerido && !valor) {
+        toast('Complete el campo obligatorio: ' + campo.nombre, 'error');
+        el.focus();
+        return;
+      }
+
+      // Para fechas, formatear a DD/MM/AAAA si el usuario usó el picker
+      if (campo.tipo === 'fecha' && valor) {
+        var partes = valor.split('-');
+        if (partes.length === 3) {
+          valor = partes[2] + '/' + partes[1] + '/' + partes[0];
+        }
+      }
+
+      datosFormulario[campo.tag] = valor;
+    }
+
+    var opciones = {
+      nombreArchivo:  document.getElementById('gen_nombreArchivo').value.trim(),
+      formato:        document.getElementById('gen_formato').value,
+      carpetaDestino: document.getElementById('gen_carpetaDestino').value.trim()
+    };
+
+    // Deshabilitar botón
+    var btn = document.getElementById('btnGenerar');
+    btn.disabled = true;
+    btn.textContent = 'Generando documento...';
+    setLoading(true);
+
+    google.script.run
+      .withSuccessHandler(function(res) {
+        setLoading(false);
+        btn.disabled = false;
+        btn.textContent = '⚡ Generar Documento';
+
+        if (!res.success) {
+          toast(res.message, 'error');
+          return;
+        }
+
+        _mostrarResultado(res);
+      })
+      .withFailureHandler(function(err) {
+        setLoading(false);
+        btn.disabled = false;
+        btn.textContent = '⚡ Generar Documento';
+        toast(err.message, 'error');
+      })
+      .generarDocumento(_plantillaActiva.idPlantilla, datosFormulario, opciones);
+  }
+
+  function _mostrarResultado(res) {
+    var panel = document.getElementById('gen_resultado');
+    var linkPrincipal = res.linkDocx || res.linkGDoc;
+    var tipoArchivo = res.linkDocx ? '.docx' : 'Google Doc';
+
+    var html = '<div class="result-panel">';
+    html += '<div class="result-icon">✅</div>';
+    html += '<div class="result-text">';
+    html += '<strong>' + _esc(res.nombreArchivo) + '</strong>';
+    html += '<span>Documento generado exitosamente como ' + tipoArchivo + '</span>';
+
+    if (res.advertencia) {
+      html += '<div style="margin-top:6px; font-size:11px; color:var(--amber);">⚠️ ' + _esc(res.advertencia) + '</div>';
+    }
+
+    html += '</div>';
+
+    if (linkPrincipal) {
+      html += '<a href="' + linkPrincipal + '" target="_blank" class="result-link">Abrir →</a>';
+    }
+
+    html += '</div>';
+
+    // Si hay ambos formatos, mostrar los dos links
+    if (res.linkGDoc && res.linkDocx) {
+      html += '<div style="margin-top:8px; font-size:12px; display:flex; gap:12px;">';
+      html += '<a href="' + res.linkGDoc + '" target="_blank" style="color:var(--blue);">📝 Abrir Google Doc</a>';
+      html += '<a href="' + res.linkDocx + '" target="_blank" style="color:var(--green);">📄 Abrir .docx</a>';
+      if (res.linkDescarga) {
+        html += '<a href="' + res.linkDescarga + '" target="_blank" style="color:var(--text-2);">⬇️ Descargar</a>';
+      }
+      html += '</div>';
+    }
+
+    panel.innerHTML = html;
+    panel.scrollIntoView({ behavior: 'smooth' });
+  }
+
+  function _esc(str) {
+    var el = document.createElement('span');
+    el.textContent = str || '';
+    return el.innerHTML;
+  }
+</script>

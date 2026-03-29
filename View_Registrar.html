@@ -1,0 +1,140 @@
+<!-- View_Registrar.html — Formulario para registrar una nueva plantilla -->
+
+<div class="card">
+  <div class="card-header">
+    <h2>Registrar Nueva Plantilla</h2>
+  </div>
+  <div class="card-body">
+
+    <form id="formRegistrar" onsubmit="submitRegistrar(event)">
+
+      <div class="form-group">
+        <label class="form-label">Nombre de la plantilla <span class="req">*</span></label>
+        <input type="text" id="reg_nombre" class="form-input" required
+               placeholder="Ej: Decreto de Inicio — Sumario Administrativo">
+      </div>
+
+      <div class="form-group">
+        <label class="form-label">Descripción</label>
+        <input type="text" id="reg_descripcion" class="form-input"
+               placeholder="Breve descripción del propósito del documento">
+      </div>
+
+      <div class="form-group">
+        <label class="form-label">URL del Google Doc plantilla <span class="req">*</span></label>
+        <input type="url" id="reg_urlDoc" class="form-input" required
+               placeholder="https://docs.google.com/document/d/...">
+        <div class="form-hint">
+          El documento debe contener tags con formato <code>&lt;&lt;NOMBRE_TAG&gt;&gt;</code>.
+          El sistema detectará los tags automáticamente.
+        </div>
+      </div>
+
+      <div class="form-group">
+        <label class="form-label">Carpeta destino por defecto</label>
+        <input type="text" id="reg_carpeta" class="form-input"
+               placeholder="URL o ID de carpeta en Google Drive (opcional)">
+        <div class="form-hint">
+          Si no se especifica, los documentos se guardarán en la raíz de Drive
+          (a menos que el usuario elija otra carpeta al generar).
+        </div>
+      </div>
+
+      <div style="display:flex; gap:8px; margin-top:20px;">
+        <button type="submit" class="btn btn-primary" id="btnRegistrar">
+          Registrar y Escanear Tags
+        </button>
+        <button type="button" class="btn btn-secondary" onclick="navegarVista('catalogo')">
+          Cancelar
+        </button>
+      </div>
+
+    </form>
+
+    <!-- Panel de resultado del registro -->
+    <div id="reg_resultado" style="display:none; margin-top:20px;"></div>
+
+  </div>
+</div>
+
+<div class="card" style="margin-top:16px;">
+  <div class="card-body">
+    <h3 style="font-size:13px; font-weight:700; margin-bottom:12px;">📖 Cómo crear una plantilla</h3>
+    <ol style="font-size:12px; color:var(--text-2); padding-left:20px; line-height:1.8;">
+      <li>Cree un Google Doc con el formato visual que desee (márgenes, fuentes, tablas, encabezados, pie de página).</li>
+      <li>En cada lugar donde deba insertarse un dato variable, escriba un tag con formato <code style="background:var(--accent-soft); padding:1px 4px; border-radius:3px;">&lt;&lt;NOMBRE_DEL_CAMPO&gt;&gt;</code></li>
+      <li>Los tags deben usar MAYÚSCULAS y guiones bajos. Ejemplos:
+        <code>&lt;&lt;NOMBRE_FISCAL&gt;&gt;</code>,
+        <code>&lt;&lt;FECHA_DECRETO&gt;&gt;</code>,
+        <code>&lt;&lt;RUT&gt;&gt;</code>
+      </li>
+      <li>Pegue la URL del Google Doc en el campo de arriba y el sistema detectará todos los tags automáticamente.</li>
+      <li>Cada tag se convertirá en un campo del formulario de generación.</li>
+    </ol>
+  </div>
+</div>
+
+<script>
+  function submitRegistrar(event) {
+    event.preventDefault();
+    var btn = document.getElementById('btnRegistrar');
+    btn.disabled = true;
+    btn.textContent = 'Escaneando tags...';
+    setLoading(true);
+
+    var datos = {
+      nombre:         document.getElementById('reg_nombre').value.trim(),
+      descripcion:    document.getElementById('reg_descripcion').value.trim(),
+      urlGoogleDoc:   document.getElementById('reg_urlDoc').value.trim(),
+      carpetaDefault: document.getElementById('reg_carpeta').value.trim()
+    };
+
+    google.script.run
+      .withSuccessHandler(function(res) {
+        setLoading(false);
+        btn.disabled = false;
+        btn.textContent = 'Registrar y Escanear Tags';
+
+        if (!res.success) {
+          toast(res.message, 'error');
+          return;
+        }
+
+        var data = res.data;
+        var panelRes = document.getElementById('reg_resultado');
+        panelRes.style.display = 'block';
+
+        var tagsHtml = '';
+        if (data.campos && data.campos.length > 0) {
+          tagsHtml = '<div class="tags-grid">';
+          data.campos.forEach(function(c) {
+            tagsHtml += '<span class="tag-chip">' + c.tag + '</span>';
+          });
+          tagsHtml += '</div>';
+        }
+
+        panelRes.innerHTML =
+          '<div class="result-panel">' +
+          '  <div class="result-icon">✅</div>' +
+          '  <div class="result-text">' +
+          '    <strong>Plantilla registrada exitosamente</strong>' +
+          '    <span>Se detectaron ' + data.cantidadTags + ' tags en el documento.</span>' +
+          tagsHtml +
+          '  </div>' +
+          '</div>';
+
+        // Limpiar formulario
+        document.getElementById('formRegistrar').reset();
+
+        // Recargar catálogo
+        cargarCatalogo();
+      })
+      .withFailureHandler(function(err) {
+        setLoading(false);
+        btn.disabled = false;
+        btn.textContent = 'Registrar y Escanear Tags';
+        toast(err.message, 'error');
+      })
+      .registrarPlantilla(datos);
+  }
+</script>

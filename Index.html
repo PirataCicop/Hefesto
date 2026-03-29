@@ -1,0 +1,95 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <title>Hefesto — Motor de Plantillas</title>
+  <?!= include('Estilos'); ?>
+</head>
+<body>
+
+  <!-- Loader global -->
+  <div class="loader-overlay" id="loader">
+    <div class="loader-spinner"></div>
+  </div>
+
+  <div class="app-frame">
+
+    <!-- Header -->
+    <header class="app-header">
+      <div class="app-logo">
+        <div class="app-logo-mark">H</div>
+        <div>
+          <h1>Hefesto</h1>
+          <p>Motor de Plantillas · Dir. Jurídica</p>
+        </div>
+      </div>
+      <nav style="display:flex; gap:8px;">
+        <button class="btn btn-secondary btn-sm" onclick="navegarVista('catalogo')" id="navCatalogo">
+          📋 Catálogo
+        </button>
+        <button class="btn btn-primary btn-sm" onclick="navegarVista('registrar')" id="navRegistrar">
+          ＋ Nueva Plantilla
+        </button>
+      </nav>
+    </header>
+
+    <!-- ══ VISTA: CATÁLOGO ══ -->
+    <div id="vista-catalogo" class="vista activa">
+      <?!= include('View_Catalogo'); ?>
+    </div>
+
+    <!-- ══ VISTA: REGISTRAR PLANTILLA ══ -->
+    <div id="vista-registrar" class="vista">
+      <?!= include('View_Registrar'); ?>
+    </div>
+
+    <!-- ══ VISTA: GENERAR DOCUMENTO ══ -->
+    <div id="vista-generar" class="vista">
+      <?!= include('View_Generar'); ?>
+    </div>
+
+  </div>
+
+  <!-- JS Global -->
+  <script>
+    // ── Estado global ──
+    var _plantillas = [];
+    var _vistaActual = 'catalogo';
+
+    // ── Loader ──
+    function setLoading(on) {
+      document.getElementById('loader').classList.toggle('active', on);
+    }
+
+    // ── Navegación ──
+    function navegarVista(nombre) {
+      document.querySelectorAll('.vista').forEach(function(el) {
+        el.classList.remove('activa');
+      });
+      var destino = document.getElementById('vista-' + nombre);
+      if (destino) destino.classList.add('activa');
+      _vistaActual = nombre;
+
+      // Estilos de nav
+      document.getElementById('navCatalogo').classList.toggle('btn-primary', nombre === 'catalogo');
+      document.getElementById('navCatalogo').classList.toggle('btn-secondary', nombre !== 'catalogo');
+      document.getElementById('navRegistrar').classList.toggle('btn-primary', nombre === 'registrar');
+      document.getElementById('navRegistrar').classList.toggle('btn-secondary', nombre !== 'registrar');
+    }
+
+    // ── Toast ──
+    function toast(msg, tipo) {
+      // Simple alert como fallback — se puede mejorar después
+      if (tipo === 'error') alert('⚠️ ' + msg);
+      else if (tipo === 'ok') alert('✅ ' + msg);
+      else alert(msg);
+    }
+
+    // ── Inicialización ──
+    document.addEventListener('DOMContentLoaded', function() {
+      cargarCatalogo();
+    });
+  </script>
+
+</body>
+</html>

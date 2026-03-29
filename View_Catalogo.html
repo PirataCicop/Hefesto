@@ -1,0 +1,135 @@
+<!-- View_Catalogo.html — Lista de plantillas registradas -->
+
+<div class="card">
+  <div class="card-header">
+    <h2>Plantillas Registradas</h2>
+    <button class="btn btn-ghost btn-sm" onclick="cargarCatalogo()">↻ Actualizar</button>
+  </div>
+  <div class="card-body flush" id="catalogoContenido">
+    <div class="empty">
+      <div class="empty-icon">📄</div>
+      <div class="empty-title">Cargando plantillas...</div>
+    </div>
+  </div>
+</div>
+
+<script>
+  function cargarCatalogo() {
+    setLoading(true);
+    google.script.run
+      .withSuccessHandler(function(datos) {
+        _plantillas = datos;
+        renderizarCatalogo();
+        setLoading(false);
+      })
+      .withFailureHandler(function(err) {
+        setLoading(false);
+        document.getElementById('catalogoContenido').innerHTML =
+          '<div class="empty"><div class="empty-icon">⚠️</div>' +
+          '<div class="empty-title">Error al cargar</div>' +
+          '<div class="empty-desc">' + err.message + '</div></div>';
+      })
+      .obtenerPlantillas();
+  }
+
+  function renderizarCatalogo() {
+    var contenedor = document.getElementById('catalogoContenido');
+
+    if (_plantillas.length === 0) {
+      contenedor.innerHTML =
+        '<div class="empty">' +
+        '  <div class="empty-icon">📋</div>' +
+        '  <div class="empty-title">Sin plantillas registradas</div>' +
+        '  <div class="empty-desc">Registre su primera plantilla usando el botón "＋ Nueva Plantilla"</div>' +
+        '</div>';
+      return;
+    }
+
+    var html = '<table class="tbl">';
+    html += '<thead><tr>';
+    html += '<th style="width:35%;">Plantilla</th>';
+    html += '<th style="width:15%;">Tags</th>';
+    html += '<th style="width:18%;">Última Mod.</th>';
+    html += '<th style="width:10%; text-align:center;">Estado</th>';
+    html += '<th style="width:22%; text-align:right;">Acciones</th>';
+    html += '</tr></thead><tbody>';
+
+    _plantillas.forEach(function(pl) {
+      var campos = [];
+      try { campos = JSON.parse(pl.camposJson); } catch(e) {}
+
+      var badgeEstado = pl.activa
+        ? '<span class="badge badge-activa">Activa</span>'
+        : '<span class="badge badge-inactiva">Inactiva</span>';
+
+      html += '<tr>';
+
+      // Nombre + descripción
+      html += '<td>';
+      html += '<div class="tbl-nombre">' + _esc(pl.nombre) + '</div>';
+      if (pl.descripcion) html += '<div class="tbl-desc">' + _esc(pl.descripcion) + '</div>';
+      html += '</td>';
+
+      // Tags
+      html += '<td><span class="badge badge-tags">' + campos.length + ' campos</span></td>';
+
+      // Última mod
+      html += '<td class="tbl-mono">' + (pl.ultimaMod || '—') + '</td>';
+
+      // Estado
+      html += '<td style="text-align:center;">' + badgeEstado + '</td>';
+
+      // Acciones
+      html += '<td style="text-align:right;">';
+      if (pl.activa) {
+        html += '<button class="btn btn-green btn-sm" onclick="abrirGenerador(\'' + pl.idPlantilla + '\')" style="margin-right:4px;">Generar</button>';
+      }
+      html += '<button class="btn btn-ghost btn-sm" onclick="reescanear(\'' + pl.idPlantilla + '\')" title="Re-escanear tags">🔄</button>';
+      html += '<button class="btn btn-ghost btn-sm" onclick="verTags(\'' + pl.idPlantilla + '\')" title="Ver campos">👁</button>';
+      html += '</td>';
+
+      html += '</tr>';
+    });
+
+    html += '</tbody></table>';
+    contenedor.innerHTML = html;
+  }
+
+  function reescanear(idPlantilla) {
+    if (!confirm('¿Re-escanear los tags de esta plantilla?\nUse esto si editó el Google Doc original.')) return;
+    setLoading(true);
+    google.script.run
+      .withSuccessHandler(function(res) {
+        setLoading(false);
+        if (!res.success) { toast(res.message, 'error'); return; }
+        toast('Tags actualizados: ' + res.data.cantidadTags + ' campos detectados.', 'ok');
+        cargarCatalogo();
+      })
+      .withFailureHandler(function(err) { setLoading(false); toast(err.message, 'error'); })
+      .reescanearPlantilla(idPlantilla);
+  }
+
+  function verTags(idPlantilla) {
+    var pl = _plantillas.find(function(p) { return p.idPlantilla === idPlantilla; });
+    if (!pl) return;
+    var campos = [];
+    try { campos = JSON.parse(pl.camposJson); } catch(e) {}
+
+    if (campos.length === 0) {
+      toast('Esta plantilla no tiene tags registrados.', 'error');
+      return;
+    }
+
+    var msg = 'Tags en "' + pl.nombre + '":\n\n';
+    campos.forEach(function(c, i) {
+      msg += (i + 1) + '. ' + c.tag + ' → ' + c.nombre + ' (' + c.tipo + ')\n';
+    });
+    alert(msg);
+  }
+
+  function _esc(str) {
+    var el = document.createElement('span');
+    el.textContent = str || '';
+    return el.innerHTML;
+  }
+</script>
